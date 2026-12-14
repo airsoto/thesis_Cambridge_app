@@ -42,7 +42,7 @@ targets:
             subpath: Catalog
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: es.angelsoto.cambridgetheses
+        PRODUCT_BUNDLE_IDENTIFIER: es.angelsoto.thesiscambridge
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
