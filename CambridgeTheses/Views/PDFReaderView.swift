@@ -58,6 +58,9 @@ struct PDFReaderView: View {
                 } description: {
                     Text(loadError)
                 } actions: {
+                    if let url = thesis.landingURL {
+                        Link("View record on Apollo", destination: url)
+                    }
                     Button("Try again") {
                         library.removeDownloadedPDF(for: thesis)
                         self.loadError = nil
@@ -65,7 +68,12 @@ struct PDFReaderView: View {
                     }
                 }
             } else {
-                ProgressView("Preparing the document…")
+                VStack(spacing: 16) {
+                    ProgressView("Opening thesis…")
+                    Text("Large PDFs may take several minutes to download.")
+                        .font(.footnote).foregroundStyle(AppTheme.muted)
+                        .multilineTextAlignment(.center)
+                }.padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .tint(AppTheme.burgundy)
             }
@@ -456,7 +464,7 @@ struct PDFReaderView: View {
             let progress = library.progress[thesis.id]
             let savedPage = progress?.page ?? 1
             // Restore the last reading mode as well as the page.
-            mode = progress?.mode == ReaderMode.pdf.rawValue ? .pdf : .adaptive
+            mode = progress?.mode == ReaderMode.adaptive.rawValue ? .adaptive : .pdf
             if let savedLayout = progress?.adaptiveLayout.flatMap(AdaptiveReadingLayout.init(rawValue:)) {
                 adaptiveLayout = savedLayout
             }
@@ -469,7 +477,7 @@ struct PDFReaderView: View {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            loadError = "Check your connection. If the file is protected or damaged, try opening its repository record."
+            loadError = error.localizedDescription
         }
     }
 }

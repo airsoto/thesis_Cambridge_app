@@ -4,6 +4,7 @@ import PDFKit
 
 @MainActor
 final class LibraryStore: ObservableObject {
+    @Published private(set) var publicPDFCount = 0
     @Published private(set) var theses: [Thesis] = []
     @Published private(set) var catalogManifest: ThesisManifest?
     @Published private(set) var isRefreshing = false
@@ -70,6 +71,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func useCatalog(_ catalog: ThesisCatalog) {
+        publicPDFCount = catalog.theses.lazy.filter { $0.hasPDF }.count
         theses = catalog.theses
         catalogManifest = catalog.manifest
     }
@@ -169,11 +171,14 @@ final class LibraryStore: ObservableObject {
             throw URLError(.badURL)
         }
 
-        let (temporaryURL, response) = try await URLSession.shared.download(from: remoteURL)
+        var request = URLRequest(url: remoteURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
+        request.setValue("application/pdf, application/octet-stream;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let (temporaryURL, response) = try await URLSession.shared.download(for: request)
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
-        if let response = response as? HTTPURLResponse,
-           !(200...299).contains(response.statusCode) {
-            throw URLError(.badServerResponse)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.statusCode == 200 else {
+            throw PDFDownloadError.response(http.statusCode)
         }
 
         try FileManager.default.createDirectory(
@@ -187,14 +192,18 @@ final class LibraryStore: ObservableObject {
 
         // Another reader may have completed the same download while this task was waiting.
         if FileManager.default.fileExists(atPath: destinationURL.path) { return destinationURL }
-        let readable = await Task.detached(priority: .utility) {
-            guard let pdf = PDFDocument(url: temporaryURL) else { return false }
-            return !pdf.isLocked && pdf.pageCount > 0
+        // Keep the PDF on the same volume as its destination and validate before publishing.
+        let staged = pdfDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("pdf")
+        try FileManager.default.moveItem(at: temporaryURL, to: staged)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try await Task.detached(priority: .utility) {
+            guard let pdf = PDFDocument(url: staged) else { throw PDFDownloadError.invalid }
+            guard !pdf.isLocked else { throw PDFDownloadError.locked }
+            guard pdf.pageCount > 0 else { throw PDFDownloadError.invalid }
         }.value
         try Task.checkCancellation()
-        guard readable else { throw URLError(.cannotDecodeContentData) }
         if FileManager.default.fileExists(atPath: destinationURL.path) { return destinationURL }
-        try FileManager.default.moveItem(at: temporaryURL, to: destinationURL)
+        try FileManager.default.moveItem(at: staged, to: destinationURL)
 
         downloadedIDs.insert(thesis.id)
         persistLocalState()
@@ -255,5 +264,17 @@ final class LibraryStore: ObservableObject {
         )
         guard let data = try? JSONEncoder().encode(state) else { return }
         defaults.set(data, forKey: storageKey)
+    }
+}
+
+private enum PDFDownloadError: LocalizedError {
+    case response(Int), invalid, locked
+
+    var errorDescription: String? {
+        switch self {
+        case .response(let status): return "Apollo returned HTTP \(status). Check the repository record for access options."
+        case .invalid: return "The downloaded file could not be read as a PDF."
+        case .locked: return "This PDF requires a password."
+        }
     }
 }

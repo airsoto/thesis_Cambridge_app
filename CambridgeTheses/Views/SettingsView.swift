@@ -108,7 +108,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(AppTheme.muted)
 
-                    Text("When you choose to translate an excerpt, it is sent to Google Translate and opens in your browser.")
+                    Text("When you choose to translate an excerpt, it is sent to Google Translate and displayed inside the app.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.muted)
                 } header: {

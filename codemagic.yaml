@@ -34,6 +34,15 @@ workflows:
           app="build/DerivedData/Build/Products/Debug-iphonesimulator/CambridgeTheses.app"
           python3 scripts/verify_catalog.py "$app/Catalog/Resources"
 
+      - name: Check a public Apollo thesis with macOS PDFKit
+        script: |
+          set -eu
+          sample="$(mktemp -d)"
+          trap 'rm -rf "$sample"' EXIT
+          curl --fail --location --retry 2 --max-time 180 -H 'Accept: application/pdf' \
+            'https://api.repository.cam.ac.uk/server/api/core/bitstreams/173ea4f1-a08a-4ee5-879f-5cdd43b437a7/content' -o "$sample/thesis.pdf"
+          xcrun --sdk macosx swift scripts/check_pdf.swift "$sample/thesis.pdf"
+
     artifacts:
       - build/DerivedData/Build/Products/Debug-iphonesimulator/CambridgeTheses.app
       - /tmp/xcodebuild_logs/*.log

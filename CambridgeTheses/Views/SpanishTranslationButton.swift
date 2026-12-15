@@ -1,3 +1,4 @@
+import WebKit
 import SwiftUI
 
 struct ReaderPageTranslationView: View {
@@ -34,7 +35,8 @@ struct ReaderPageTranslationView: View {
 
 struct SpanishTranslationButton: View {
     let text: String
-    @Environment(\.openURL) private var openURL
+    @State private var showingTranslation = false
+    @State private var part = 0
     @State private var showConfirmation = false
 
     private var excerpts: [String] {
@@ -61,14 +63,42 @@ struct SpanishTranslationButton: View {
         Button("Translate into Spanish", systemImage: "translate") {
             showConfirmation = true
         }
-        .confirmationDialog("Open Google Translate?", isPresented: $showConfirmation, titleVisibility: .visible) {
-            ForEach(parts.indices, id: \.self) { index in
-                Button(parts.count == 1 ? "Open in Google Translate" : "Translate part \(index + 1) of \(parts.count)") {
-                    if let url = Self.translationURL(parts[index]) { openURL(url) }
-                }
+        .buttonStyle(.borderedProminent)
+        .tint(AppTheme.burgundy)
+        .disabled(parts.isEmpty)
+        .confirmationDialog("Translate with Google?", isPresented: $showConfirmation, titleVisibility: .visible) {
+            Button("Translate into Spanish") {
+                part = 0
+                showingTranslation = true
             }
         } message: {
-            Text("Google will receive the chosen excerpt and display the Spanish translation in your browser.")
+            Text("Google receives each excerpt as you view it. The translation opens inside the app.")
+        }
+        .sheet(isPresented: $showingTranslation) {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    if parts.indices.contains(part), let url = Self.translationURL(parts[part]) {
+                        TranslationPanel(url: url).id(url)
+                    }
+                    if parts.count > 1 {
+                        Divider()
+                        HStack {
+                            Button("Previous") { part -= 1 }.disabled(part == 0)
+                            Spacer()
+                            Text("Part \(part + 1) of \(parts.count)").font(.caption)
+                            Spacer()
+                            Button("Next") { part += 1 }.disabled(part + 1 >= parts.count)
+                        }.padding()
+                    }
+                }
+                .navigationTitle("Spanish · Google Translate")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingTranslation = false }
+                    }
+                }
+            }
         }
     }
 
@@ -85,5 +115,30 @@ struct SpanishTranslationButton: View {
         ]
         address.percentEncodedQuery = address.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return address.url
+    }
+}
+
+private struct TranslationPanel: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.allowsBackForwardNavigationGestures = true
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled {
+                webView.loadHTMLString("<meta name='viewport' content='width=device-width'><p>Could not reach Google Translate. Check your connection and reopen the translation.</p>", baseURL: nil)
+            }
+        }
     }
 }

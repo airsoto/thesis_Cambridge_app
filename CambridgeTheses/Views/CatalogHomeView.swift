@@ -14,19 +14,12 @@ struct CatalogHomeView: View {
         ScrollView {
             VStack(spacing: 18) {
                 header
-                VStack(spacing: 6) {
-                    Text("Doctoral theses catalogue")
-                        .font(.title2.bold())
+                HStack {
+                    Text("Explore the catalogue")
+                        .font(.system(.title2, design: .serif).weight(.semibold))
                         .foregroundStyle(AppTheme.ink)
-                    if let count = library.catalogManifest?.total {
-                        Text("\(count.formatted(.number.locale(Locale(identifier: "en_GB")))) theses to browse, search and read.")
-                            .foregroundStyle(AppTheme.muted)
-                    } else if library.isRefreshing {
-                        ProgressView("Loading catalogue…")
-                    }
-                }
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20)
+                    Spacer()
+                }.padding(.horizontal, 20)
                 searchField
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 10) {
                     tile("Advanced search", "slider.horizontal.3", 0xF8E2E6, .burgundy, .advanced)
@@ -46,20 +39,41 @@ struct CatalogHomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "book.closed.fill")
-                .font(.title2)
-                .accessibilityHidden(true)
+            Label("APOLLO  /  DOCTORAL RESEARCH", systemImage: "books.vertical.fill")
+                .font(.caption.weight(.bold)).tracking(1.2)
+                .foregroundStyle(Color(rgb: 0xF5D798))
             Text("Cambridge Theses")
-                .font(.largeTitle.bold())
+                .font(.system(.largeTitle, design: .serif).weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Explore doctoral research from Apollo")
-                .font(.subheadline)
+            Divider().overlay(.white.opacity(0.35))
+            if let manifest = library.catalogManifest {
+                HStack(spacing: 16) {
+                    statistic(manifest.total, "Theses")
+                    statistic(library.publicPDFCount, "With PDF")
+                    statistic(manifest.authors, "Authors")
+                }
+            } else if library.isRefreshing {
+                ProgressView("Loading catalogue…").tint(.white)
+            } else {
+                Text("Catalogue unavailable").font(.subheadline)
+            }
         }
         .foregroundStyle(.white)
-        .padding(24)
+        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(rgb: 0x163D45))
+        .background(LinearGradient(colors: [Color(rgb: 0x102F38), Color(rgb: 0x206058)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(.rect(bottomLeadingRadius: 27, bottomTrailingRadius: 27))
+    }
+
+    private func statistic(_ value: Int, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value.formatted(.number.locale(Locale(identifier: "en_GB"))))
+                .font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
+            Text(label).font(.caption)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var searchField: some View {
@@ -113,7 +127,7 @@ struct CatalogHomeView: View {
                     .strokeBorder(.white.opacity(0.82), lineWidth: 1)
             }
             .shadow(color: tone.color.opacity(0.22), radius: 1, x: 0, y: 3)
-            .shadow(color: .black.opacity(0.14), radius: 8, x: 0, y: 6)
+            .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: 6)
             .overlay(alignment: .top) {
                 RoundedRectangle(cornerRadius: 18)
                     .stroke(.white.opacity(0.42), lineWidth: 1)
